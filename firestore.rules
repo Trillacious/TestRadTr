@@ -1,0 +1,387 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function bootstrapAdminUid() {
+      return exists(/databases/$(database)/documents/app_meta/bootstrap)
+        ? get(/databases/$(database)/documents/app_meta/bootstrap).data.adminUid
+        : '';
+    }
+
+    function userDocExists(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid));
+    }
+
+    function userDoc(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data;
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() && (
+        (bootstrapAdminUid() == request.auth.uid) ||
+        (('email' in request.auth.token) &&
+          ('email_verified' in request.auth.token) &&
+          request.auth.token.email == 'putyourfacewhereitbelongs@gmail.com' &&
+          request.auth.token.email_verified == true)
+      );
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        isBootstrappedAdmin() ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (userDocExists(request.auth.uid) && userDoc(request.auth.uid).role == 'admin')
+      );
+    }
+
+    function isModerator() {
+      return isAdmin() || (
+        isSignedIn() &&
+        userDocExists(request.auth.uid) &&
+        userDoc(request.auth.uid).role == 'moderator'
+      );
+    }
+
+    function isBanned() {
+      return isSignedIn() &&
+        !isAdmin() &&
+        userDocExists(request.auth.uid) &&
+        userDoc(request.auth.uid).isBanned == true;
+    }
+
+    function isActiveUser() {
+      return isSignedIn() && !isBanned();
+    }
+
+    function isValidBootstrap(data) {
+      return data.adminUid is string && data.adminUid == request.auth.uid &&
+        data.adminEmail is string && data.adminEmail.size() <= 160 &&
+        isValidTimestamp(data.claimedAt);
+    }
+
+    function isValidUserProfile(data, uid) {
+      return data.uid is string && data.uid == uid &&
+        data.email is string && data.email.size() <= 160 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.role in ['user', 'moderator', 'admin'] &&
+        data.isBanned is bool &&
+        data.banReason is string && data.banReason.size() <= 400 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidWriteUp(data) {
+      return data.targetUid is string && data.targetUid.size() >= 1 && data.targetUid.size() <= 128 &&
+        data.targetName is string && data.targetName.size() >= 1 && data.targetName.size() <= 80 &&
+        data.reporterUid is string && data.reporterUid.size() >= 1 && data.reporterUid.size() <= 128 &&
+        data.reporterName is string && data.reporterName.size() >= 1 && data.reporterName.size() <= 80 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+        data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 1000 &&
+        (!('postId' in data) || data.postId == null || (data.postId is string && data.postId.size() <= 128)) &&
+        data.status in ['pending', 'approved_ban', 'dismissed'] &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidRadioSource(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.streamUrl is string && data.streamUrl.size() >= 8 && data.streamUrl.size() <= 600 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+        data.location is string && data.location.size() <= 120 &&
+        data.addedByUid is string && data.addedByUid.size() >= 1 && data.addedByUid.size() <= 128 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidForumPost(data) {
+      return data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128 &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+        data.body is string && data.body.size() >= 1 && data.body.size() <= 2000 &&
+        (!('mediaThumbnail' in data) || data.mediaThumbnail == null || (data.mediaThumbnail is string && data.mediaThumbnail.size() <= 16000)) &&
+        data.status in ['pending', 'approved', 'rejected', 'hidden'] &&
+        data.ratingCount is int && data.ratingCount >= 0 &&
+        data.ratingSum is int && data.ratingSum >= 0 &&
+        data.commentCount is int && data.commentCount >= 0 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidForumComment(data) {
+      return data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128 &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+        data.body is string && data.body.size() >= 1 && data.body.size() <= 800 &&
+        data.status in ['pending', 'approved', 'rejected', 'hidden'] &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidForumRating(data, raterUid) {
+      return data.userId is string && data.userId == raterUid &&
+        data.score is int && data.score >= 1 && data.score <= 10 &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidForumConfig(data) {
+      return data.activeAlertLevel is int && data.activeAlertLevel >= 0 && data.activeAlertLevel <= 3 &&
+        data.activeAlertMessage is string && data.activeAlertMessage.size() <= 280 &&
+        (!('passcodeSalt' in data) || data.passcodeSalt == null || (data.passcodeSalt is string && data.passcodeSalt.size() <= 64)) &&
+        (!('passcodeHash' in data) || data.passcodeHash == null || (data.passcodeHash is string && data.passcodeHash.size() <= 128)) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidJailRecord(data) {
+      return data.dateKey is string && data.dateKey.size() == 10 &&
+        data.sourceUrl is string && data.sourceUrl.size() <= 400 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 140 &&
+        data.bookingNumber is string && data.bookingNumber.size() <= 60 &&
+        data.bookDateTime is string && data.bookDateTime.size() <= 80 &&
+        data.arrestingAgency is string && data.arrestingAgency.size() <= 120 &&
+        data.bond is string && data.bond.size() <= 80 &&
+        data.charges is string && data.charges.size() <= 1600 &&
+        data.details is string && data.details.size() <= 4000 &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMapReport(data) {
+      return data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128 &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+        data.notes is string && data.notes.size() <= 600 &&
+        data.latitude is number && data.latitude >= -90 && data.latitude <= 90 &&
+        data.longitude is number && data.longitude >= -180 && data.longitude <= 180 &&
+        (!('photoThumbnail' in data) || data.photoThumbnail == null || (data.photoThumbnail is string && data.photoThumbnail.size() <= 24000)) &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    // Legacy admin doc lookup
+    match /admins/{uid} {
+      allow get: if isSignedIn() && request.auth.uid == uid;
+      allow list, write: if false;
+    }
+
+    // First-login Admin bootstrap (write-once when nonexistent)
+    match /app_meta/{docId} {
+      allow get: if isSignedIn() && docId == 'bootstrap';
+      allow list: if false;
+      allow create: if isSignedIn() && docId == 'bootstrap' &&
+        !exists(/databases/$(database)/documents/app_meta/bootstrap) &&
+        isValidBootstrap(incoming()) &&
+        incoming().keys().hasAll(['adminUid', 'adminEmail', 'claimedAt']) &&
+        incoming().keys().hasOnly(['adminUid', 'adminEmail', 'claimedAt']);
+      allow update, delete: if false;
+    }
+
+    // User profiles, roles (user | moderator | admin), and ban status
+    match /users/{uid} {
+      allow get: if isSignedIn() && (request.auth.uid == uid || isModerator());
+      allow list: if isModerator();
+
+      allow create: if isSignedIn() && request.auth.uid == uid &&
+        isValidUserProfile(incoming(), uid) &&
+        incoming().isBanned == false &&
+        incoming().banReason == '' &&
+        (incoming().role == 'user' || (incoming().role == 'admin' && isBootstrappedAdmin())) &&
+        incoming().keys().hasAll(['uid', 'email', 'displayName', 'role', 'isBanned', 'banReason', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['uid', 'email', 'displayName', 'role', 'isBanned', 'banReason', 'createdAt', 'updatedAt']);
+
+      allow update: if isSignedIn() && isValidUserProfile(incoming(), uid) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt && (
+          // Self displayName/email update cannot escalate role or clear ban
+          (request.auth.uid == uid &&
+            incoming().role == existing().role &&
+            incoming().isBanned == existing().isBanned &&
+            incoming().banReason == existing().banReason &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt'])) ||
+          // Admin can promote/demote moderator and ban/unban any non-self account
+          (isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['role', 'isBanned', 'banReason', 'updatedAt']))
+        );
+
+      allow delete: if false;
+    }
+
+    // Moderator write-ups awaiting Admin ban approval
+    match /write_ups/{writeUpId} {
+      allow get: if isModerator() && isValidId(writeUpId);
+      allow list: if isModerator();
+      allow create: if isModerator() && isActiveUser() && isValidId(writeUpId) &&
+        isValidWriteUp(incoming()) &&
+        incoming().reporterUid == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().keys().hasAll(['targetUid', 'targetName', 'reporterUid', 'reporterName', 'category', 'reason', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['targetUid', 'targetName', 'reporterUid', 'reporterName', 'category', 'reason', 'postId', 'status', 'createdAt', 'updatedAt']);
+      allow update: if isAdmin() && isValidId(writeUpId) &&
+        isValidWriteUp(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(writeUpId);
+    }
+
+    // Admin-managed cloud-synced live radio sources
+    match /radio_sources/{sourceId} {
+      allow get, list: if isActiveUser();
+      allow create: if isAdmin() && isValidId(sourceId) &&
+        isValidRadioSource(incoming()) &&
+        incoming().addedByUid == request.auth.uid &&
+        incoming().keys().hasAll(['name', 'streamUrl', 'category', 'location', 'addedByUid', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['name', 'streamUrl', 'category', 'location', 'addedByUid', 'createdAt', 'updatedAt']);
+      allow update: if isAdmin() && isValidId(sourceId) &&
+        isValidRadioSource(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'streamUrl', 'category', 'location', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(sourceId);
+    }
+
+    // Forum config & alert level
+    match /forum_meta/{docId} {
+      allow get: if isActiveUser() && docId == 'config';
+      allow list: if false;
+      allow create: if isSignedIn() && docId == 'config' &&
+        isValidForumConfig(incoming()) &&
+        incoming().keys().hasAll(['activeAlertLevel', 'activeAlertMessage', 'updatedAt']) &&
+        incoming().keys().hasOnly(['activeAlertLevel', 'activeAlertMessage', 'passcodeSalt', 'passcodeHash', 'updatedAt']) &&
+        isAdmin();
+      allow update: if isSignedIn() && docId == 'config' &&
+        isValidForumConfig(incoming()) &&
+        incoming().keys().hasOnly(['activeAlertLevel', 'activeAlertMessage', 'passcodeSalt', 'passcodeHash', 'updatedAt']) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['activeAlertLevel', 'activeAlertMessage', 'passcodeSalt', 'passcodeHash', 'updatedAt']) &&
+        isAdmin();
+      allow delete: if false;
+    }
+
+    // Moderated Mini Forum posts
+    match /forum_posts/{postId} {
+      allow get: if isActiveUser() && isValidId(postId) &&
+        (existing().status == 'approved' || existing().authorUid == request.auth.uid || isModerator());
+
+      allow list: if isActiveUser() &&
+        (resource.data.status == 'approved' || resource.data.authorUid == request.auth.uid || isModerator());
+
+      allow create: if isActiveUser() && isValidId(postId) &&
+        isValidForumPost(incoming()) &&
+        incoming().authorUid == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().ratingCount == 0 &&
+        incoming().ratingSum == 0 &&
+        incoming().commentCount == 0 &&
+        incoming().keys().hasAll(['authorUid', 'authorName', 'body', 'status', 'ratingCount', 'ratingSum', 'commentCount', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['authorUid', 'authorName', 'body', 'mediaThumbnail', 'status', 'ratingCount', 'ratingSum', 'commentCount', 'createdAt', 'updatedAt']);
+
+      allow update: if isActiveUser() && isValidId(postId) &&
+        isValidForumPost(incoming()) &&
+        incoming().authorUid == existing().authorUid &&
+        incoming().createdAt == existing().createdAt && (
+          // Admin can approve, reject, hide, or update counts
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'commentCount', 'updatedAt'])) ||
+          // Moderator can approve or reject pending posts (not hide already approved unless admin)
+          (isModerator() && incoming().status in ['approved', 'rejected'] && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+          // Active users can rate approved posts
+          (existing().status == 'approved' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['ratingCount', 'ratingSum', 'updatedAt']) &&
+            incoming().ratingCount >= existing().ratingCount &&
+            incoming().ratingCount <= existing().ratingCount + 1 &&
+            incoming().ratingSum >= existing().ratingSum - 9 &&
+            incoming().ratingSum <= existing().ratingSum + 10 &&
+            existsAfter(/databases/$(database)/documents/forum_posts/$(postId)/ratings/$(request.auth.uid)))
+        );
+
+      allow delete: if isActiveUser() && isValidId(postId) &&
+        (existing().authorUid == request.auth.uid || isAdmin());
+
+      match /comments/{commentId} {
+        allow get: if isActiveUser() && isValidId(postId) && isValidId(commentId) &&
+          (existing().status == 'approved' || existing().authorUid == request.auth.uid || isModerator());
+
+        allow list: if isActiveUser() && isValidId(postId) &&
+          (resource.data.status == 'approved' || resource.data.authorUid == request.auth.uid || isModerator());
+
+        allow create: if isActiveUser() && isValidId(postId) && isValidId(commentId) &&
+          isValidForumComment(incoming()) &&
+          incoming().authorUid == request.auth.uid &&
+          incoming().status == 'pending' &&
+          incoming().keys().hasAll(['authorUid', 'authorName', 'body', 'status', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['authorUid', 'authorName', 'body', 'status', 'createdAt', 'updatedAt']) &&
+          exists(/databases/$(database)/documents/forum_posts/$(postId));
+
+        allow update: if isActiveUser() && isValidId(postId) && isValidId(commentId) &&
+          isValidForumComment(incoming()) &&
+          incoming().authorUid == existing().authorUid &&
+          incoming().createdAt == existing().createdAt && (
+            (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+            (isModerator() && incoming().status in ['approved', 'rejected'] && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+          );
+
+        allow delete: if isActiveUser() && isValidId(postId) && isValidId(commentId) &&
+          (existing().authorUid == request.auth.uid || isAdmin());
+      }
+
+      match /ratings/{raterUid} {
+        allow get: if isActiveUser() && isValidId(postId) && isValidId(raterUid) &&
+          (request.auth.uid == raterUid || isAdmin());
+
+        allow list: if false;
+
+        allow create: if isActiveUser() && isValidId(postId) && isValidId(raterUid) &&
+          request.auth.uid == raterUid &&
+          isValidForumRating(incoming(), raterUid) &&
+          incoming().keys().hasAll(['userId', 'score', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'score', 'updatedAt']) &&
+          exists(/databases/$(database)/documents/forum_posts/$(postId));
+
+        allow update: if isActiveUser() && isValidId(postId) && isValidId(raterUid) &&
+          request.auth.uid == raterUid &&
+          isValidForumRating(incoming(), raterUid) &&
+          incoming().userId == existing().userId &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['score', 'updatedAt']);
+
+        allow delete: if isActiveUser() && isValidId(postId) && request.auth.uid == raterUid;
+      }
+    }
+
+    // 12-Month Just Busted structured JSON archive
+    match /jail_reports/{dateKey}/records/{recordId} {
+      allow get, list: if isActiveUser();
+      allow create, update: if isActiveUser() && isValidId(recordId) &&
+        isValidJailRecord(incoming()) &&
+        incoming().dateKey == dateKey;
+      allow delete: if isAdmin();
+    }
+
+    // Community GPS + optional photo map reports
+    match /map_reports/{reportId} {
+      allow get, list: if isActiveUser();
+      allow create: if isActiveUser() && isValidId(reportId) &&
+        isValidMapReport(incoming()) &&
+        incoming().authorUid == request.auth.uid &&
+        incoming().keys().hasAll(['authorUid', 'authorName', 'category', 'notes', 'latitude', 'longitude', 'createdAt']) &&
+        incoming().keys().hasOnly(['authorUid', 'authorName', 'category', 'notes', 'latitude', 'longitude', 'photoThumbnail', 'createdAt']);
+      allow delete: if isActiveUser() && isValidId(reportId) &&
+        (existing().authorUid == request.auth.uid || isAdmin());
+    }
+  }
+}

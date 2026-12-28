@@ -1,0 +1,99 @@
+@import "tailwindcss";
+@import "maplibre-gl/dist/maplibre-gl.css";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg: #050505;
+  --bg2: #0a0a0a;
+  --card: rgba(10, 12, 8, 0.97);
+  --card2: #050505;
+  --txt: #f7f7f2;
+  --dim: #c4c4b5;
+  --dim2: #929387;
+  --line: rgba(250, 204, 21, 0.22);
+  --line2: rgba(34, 197, 94, 0.38);
+  --accent: #facc15;
+  --accent2: #22c55e;
+  --violet: #a3e635;
+  --warning: #facc15;
+  --danger: #fb7185;
+  --on-accent: #050505;
+  --font-display: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+  --font-body: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
+  --font-cursive: 'Great Vibes', cursive;
+  --font-orbitron: 'Orbitron', 'Space Grotesk', sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--txt);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+button,
+input,
+textarea,
+select {
+  font-family: inherit;
+}
+
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.font-cursive {
+  font-family: var(--font-cursive);
+}
+
+.font-orbitron {
+  font-family: var(--font-orbitron);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* MapLibre clean overrides */
+.maplibregl-ctrl-attrib {
+  font-size: 9px !important;
+  opacity: 0.72;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

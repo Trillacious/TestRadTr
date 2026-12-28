@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Legacy (pre-API 31) Auto Backup rules. Backs up small preferences (DataStore /
+  SharedPreferences), but excludes bulky or sensitive app-private data that should
+  never leave the device in a cloud backup:
+   - recordings/   captured audio clips
+   - models/       downloaded on-device STT model weights (hundreds of MB)
+   - jail-reports/ cached report artifacts
+  See https://developer.android.com/guide/topics/data/autobackup
+-->
+<full-backup-content>
+    <include domain="sharedpref" path="." />
+    <include domain="file" path="datastore/" />
+</full-backup-content>

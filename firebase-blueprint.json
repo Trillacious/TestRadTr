@@ -1,0 +1,102 @@
+{
+  "appName": "Trill Safe Hood",
+  "databaseId": "ai-studio-android-trillest-9a9405be-1eef-4b90-83f2-067edfa8b8d6",
+  "collections": {
+    "app_meta": {
+      "doc": "bootstrap",
+      "description": "Write-once document assigning the very first signed-in account as Admin.",
+      "fields": {
+        "adminUid": "string",
+        "adminEmail": "string",
+        "claimedAt": "timestamp"
+      }
+    },
+    "users": {
+      "doc": "{uid}",
+      "fields": {
+        "uid": "string",
+        "email": "string",
+        "displayName": "string",
+        "role": "enum(user,moderator,admin)",
+        "isBanned": "boolean",
+        "banReason": "string",
+        "updatedAt": "timestamp",
+        "createdAt": "timestamp"
+      }
+    },
+    "write_ups": {
+      "doc": "{writeUpId}",
+      "description": "Moderator write-ups awaiting Admin approval before banning a user.",
+      "fields": {
+        "targetUid": "string",
+        "targetName": "string",
+        "reporterUid": "string",
+        "reporterName": "string",
+        "category": "string",
+        "reason": "string",
+        "postId": "string?",
+        "status": "enum(pending,approved_ban,dismissed)",
+        "createdAt": "timestamp",
+        "updatedAt": "timestamp"
+      }
+    },
+    "radio_sources": {
+      "doc": "{sourceId}",
+      "description": "Admin-managed live radio streams synced in real time to all signed-in devices.",
+      "fields": {
+        "name": "string",
+        "streamUrl": "string",
+        "category": "string",
+        "location": "string",
+        "addedByUid": "string",
+        "createdAt": "timestamp",
+        "updatedAt": "timestamp"
+      }
+    },
+    "forum_posts": {
+      "doc": "{postId}",
+      "fields": {
+        "authorUid": "string",
+        "authorName": "string",
+        "body": "string",
+        "mediaThumbnail": "string?",
+        "status": "enum(pending,approved,rejected,hidden)",
+        "ratingCount": "int",
+        "ratingSum": "int",
+        "commentCount": "int",
+        "createdAt": "timestamp",
+        "updatedAt": "timestamp"
+      }
+    },
+    "jail_reports": {
+      "doc": "{dateKey}/records/{recordId}",
+      "description": "12-month Just Busted structured JSON metadata cache (no raw PDFs).",
+      "fields": {
+        "dateKey": "string",
+        "sourceUrl": "string",
+        "name": "string",
+        "bookingNumber": "string",
+        "bookDateTime": "string",
+        "arrestingAgency": "string",
+        "bond": "string",
+        "charges": "string",
+        "details": "string",
+        "updatedAt": "timestamp"
+      }
+    },
+    "map_reports": {
+      "doc": "{reportId}",
+      "description": "Community GPS incident reports with category and optional compact photo thumbnail.",
+      "fields": {
+        "authorUid": "string",
+        "authorName": "string",
+        "category": "string",
+        "notes": "string",
+        "latitude": "number",
+        "longitude": "number",
+        "photoThumbnail": "string?",
+        "createdAt": "timestamp"
+      }
+    }
+  }
+}
